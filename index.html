@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Neon Pulse Rhythm — 歌詞入り</title>
+  <style>
+    :root {
+      --red: #ff3b5f;
+      --cyan: #23e7ff;
+      --yellow: #ffe64d;
+      --green: #4dff88;
+      --bg: #070812;
+      --panel: rgba(15, 18, 38, 0.78);
+      --hit-y: 82%;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; margin: 0; overflow: hidden;
+      background: radial-gradient(circle at 50% 18%, #1d2153 0%, #090a18 42%, #02030a 100%);
+      color: #fff;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none;
+      background: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+                  linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+      background-size: 42px 42px;
+      mask-image: radial-gradient(circle, black 20%, transparent 76%);
+    }
+
+    #gameWrap {
+      position: relative; width: min(920px, 100vw); height: 100vh;
+      margin: 0 auto; display: flex; align-items: center;
+      justify-content: center; padding: 16px;
+    }
+    canvas { width: 100%; height: 100%; max-height: 100vh; display: block;
+      border: 1px solid rgba(255,255,255,0.11); border-radius: 24px;
+      background: rgba(4,5,14,0.72);
+      box-shadow: 0 0 32px rgba(35,231,255,0.16), 0 0 80px rgba(255,59,95,0.08),
+                  inset 0 0 42px rgba(255,255,255,0.04);
+    }
+
+    .hud {
+      position: absolute; top: 30px; left: 32px; right: 32px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; text-shadow: 0 0 12px rgba(255,255,255,0.35);
+    }
+    .statPanel {
+      padding: 14px 18px; border: 1px solid rgba(255,255,255,0.13);
+      border-radius: 18px; background: var(--panel);
+      backdrop-filter: blur(12px); box-shadow: 0 0 26px rgba(0,0,0,0.28);
+      min-width: 170px;
+    }
+    .label { color: rgba(255,255,255,0.63); font-size: 12px;
+      letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 4px; }
+    #score { font-size: clamp(28px,5vw,46px); font-weight: 900; line-height: 1; }
+    #combo { font-size: clamp(22px,4vw,34px); font-weight: 900; line-height: 1.08; }
+    #multiplier { margin-top: 3px; color: #23e7ff; font-size: 14px; font-weight: 800; }
+
+    #judge {
+      position: absolute; left: 50%; top: 39%; transform: translate(-50%,-50%) scale(1);
+      min-width: 260px; text-align: center; font-size: clamp(36px,7vw,76px);
+      font-weight: 1000; letter-spacing: 0.05em; opacity: 0; pointer-events: none;
+      transition: opacity 120ms ease, transform 120ms ease;
+      text-shadow: 0 0 18px currentColor, 0 0 42px currentColor;
+    }
+    #judge.show { opacity: 1; transform: translate(-50%,-50%) scale(1.08); }
+
+    #countdown {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      pointer-events: none; font-size: clamp(72px,19vw,190px); font-weight: 1000;
+      color: #fff; text-shadow: 0 0 26px #23e7ff, 0 0 70px #ff3b5f; opacity: 0;
+    }
+
+    /* ========== LYRICS OVERLAY ========== */
+    #lyricsContainer {
+      position: absolute; left: 50%; bottom: 4.5%;
+      transform: translateX(-50%); width: min(780px, 92%);
+      pointer-events: none; z-index: 10; text-align: center;
+    }
+    #lyricsLine {
+      font-size: clamp(24px, 4.2vw, 46px);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      line-height: 1.35;
+      min-height: 2.2em;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 320ms ease, transform 320ms cubic-bezier(.15,.85,.35,1);
+    }
+    .lyric-line {
+      opacity: 0;
+      transform: translateY(18px) scale(0.96);
+      transition: opacity 360ms ease, transform 360ms cubic-bezier(.15,.85,.35,1);
+      text-shadow: 0 0 24px currentColor, 0 0 60px currentColor, 0 4px 18px rgba(0,0,0,0.7);
+    }
+    .lyric-line.active {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    .lyric-line.past {
+      opacity: 0.3;
+      transform: translateY(-8px) scale(0.92);
+    }
+    .lyric-line.l1 { color: #fff; font-size: 1em; }
+    .lyric-line.l2 {
+      font-size: 0.58em;
+      font-weight: 600;
+      opacity: 0.7;
+      letter-spacing: 0.12em;
+    }
+    /* Lyric glow cycling */
+    .lyric-line.l1.active { animation: lyricGlow 2s ease-in-out infinite alternate; }
+    @keyframes lyricGlow {
+      0% { text-shadow: 0 0 24px #23e7ff, 0 0 60px rgba(35,231,255,0.5); }
+      100% { text-shadow: 0 0 30px #ff3b5f, 0 0 80px rgba(255,59,95,0.4); }
+    }
+    /* Small karaoke indicator dots */
+    #lyricProgress {
+      display: flex; justify-content: center; gap: 8px; margin-top: 14px;
+    }
+    .lyric-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: rgba(255,255,255,0.15); transition: all 260ms ease;
+    }
+    .lyric-dot.current { background: #23e7ff; box-shadow: 0 0 16px #23e7ff; transform: scale(1.4); }
+    .lyric-dot.done { background: rgba(255,255,255,0.5); transform: scale(0.85); }
+
+    /* ========== TITLE OVERLAY ========== */
+    #overlay {
+      position: absolute; inset: 16px;
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 18px; padding: 28px;
+      border-radius: 24px;
+      background: radial-gradient(circle at 50% 35%, rgba(35,231,255,0.16), transparent 36%),
+                  rgba(3,4,12,0.78);
+      text-align: center; pointer-events: none;
+      transition: opacity 900ms ease;
+    }
+    #overlay.fade { opacity: 0; }
+    #overlay h1 {
+      margin: 0; font-size: clamp(42px,9vw,86px); line-height: 0.92;
+      letter-spacing: -0.06em; text-transform: uppercase;
+      text-shadow: 0 0 20px rgba(35,231,255,0.7), 0 0 52px rgba(255,59,95,0.42);
+    }
+    #overlay .subtitle {
+      font-size: clamp(14px,2vw,20px); color: rgba(255,255,255,0.6);
+      letter-spacing: 0.08em; margin-top: -4px;
+    }
+    #overlay p {
+      max-width: 640px; margin: 0; color: rgba(255,255,255,0.78);
+      font-size: clamp(16px,2.4vw,22px); line-height: 1.45;
+    }
+    .keys { display: grid; grid-template-columns: repeat(4, 62px); gap: 12px; margin-top: 6px; }
+    .key {
+      height: 62px; display: grid; place-items: center;
+      border: 1px solid currentColor; border-radius: 16px;
+      font-size: 26px; font-weight: 1000;
+      background: rgba(255,255,255,0.06);
+      box-shadow: 0 0 18px currentColor, inset 0 0 14px rgba(255,255,255,0.08);
+    }
+    @media (max-width: 620px) {
+      #gameWrap { padding: 8px; }
+      .hud { top: 18px; left: 16px; right: 16px; }
+      .statPanel { min-width: 110px; padding: 10px 10px; }
+      .statPanel .label { font-size: 10px; }
+      .keys { grid-template-columns: repeat(4, 50px); }
+      .key { width: 50px; height: 50px; font-size: 22px; }
+      #lyricsContainer { bottom: 3%; }
+      #lyricsLine { font-size: clamp(18px, 4vw, 28px); }
+    }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="game"></canvas>
+
+    <div class="hud">
+      <div class="statPanel">
+        <div class="label">Score</div>
+        <div id="score">0</div>
+      </div>
+      <div class="statPanel" style="text-align:right;">
+        <div class="label">Combo</div>
+        <div id="combo">0</div>
+        <div id="multiplier">x1.0</div>
+      </div>
+    </div>
+
+    <div id="judge"></div>
+    <div id="countdown"></div>
+
+    <div id="lyricsContainer">
+      <div id="lyricsLine"></div>
+      <div id="lyricProgress"></div>
+    </div>
+
+    <div id="overlay">
+      <h1>Neon Pulse</h1>
+      <div class="subtitle">— 歌詞入りバージョン</div>
+      <p>
+        光の街を駆け抜けるリズムゲーム。<br>
+        歌詞に合わせて <strong>D</strong> <strong>F</strong>
+        <strong>J</strong> <strong>K</strong> でノートを叩け！
+      </p>
+      <div class="keys">
+        <div class="key" style="color:var(--red);">D</div>
+        <div class="key" style="color:var(--cyan);">F</div>
+        <div class="key" style="color:var(--yellow);">J</div>
+        <div class="key" style="color:var(--green);">K</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const comboEl = document.getElementById('combo');
+    const multiplierEl = document.getElementById('multiplier');
+    const judgeEl = document.getElementById('judge');
+    const countdownEl = document.getElementById('countdown');
+    const overlayEl = document.getElementById('overlay');
+    const lyricsLineEl = document.getElementById('lyricsLine');
+    const lyricProgressEl = document.getElementById('lyricProgress');
+
+    const lanes = [
+      { key:'d', label:'D', color:'#ff3b5f', glow:'rgba(255,59,95,' },
+      { key:'f', label:'F', color:'#23e7ff', glow:'rgba(35,231,255,' },
+      { key:'j', label:'J', color:'#ffe64d', glow:'rgba(255,230,77,' },
+      { key:'k', label:'K', color:'#4dff88', glow:'rgba(77,255,136,' }
+    ];
+    const keyToLane = { d:0, f:1, j:2, k:3 };
+    const countdownSeconds = 2;
+    const travelTime = 1.75;
+    const hitWindows = [
+      { name:'PERFECT', limit:0.05, points:300, color:'#ffd86b' },
+      { name:'GREAT',   limit:0.10, points:200, color:'#4dff88' },
+      { name:'GOOD',    limit:0.15, points:100, color:'#42a5ff' }
+    ];
+
+    // ========== LYRICS DATA ==========
+    const lyrics = [
+      { id: 0, time: 0.0,   text: '光の街 夜に溶ける', subtitle: '光の街 夜に溶ける' },
+      { id: 1, time: 1.5,   text: 'Digital dreams',       subtitle: '駆け抜けてく' },
+      { id: 2, time: 3.0,   text: 'めくるめく シグナルの奔流', subtitle: 'Signals in the neon tide' },
+      { id: 3, time: 5.0,   text: '鼓動が重なる',           subtitle: 'Our heartbeats align' },
+      { id: 4, time: 7.0,   text: 'Feel the neon pulse',    subtitle: '心に響く beat' },
+      { id: 5, time: 9.5,   text: 'この瞬間を',             subtitle: 'This moment, forever' },
+      { id: 6, time: 11.5,  text: '永遠に刻んで',           subtitle: 'Carve it into eternity' },
+      { id: 7, time: 13.5,  text: 'さあ 掴め 今を',        subtitle: 'Now, seize the now' },
+      { id: 8, time: 16.0,  text: '星空が 導く',           subtitle: 'The stars guide us' },
+      { id: 9, time: 18.0,  text: 'Electric love',          subtitle: '溢れ出す embers' },
+      { id: 10, time: 20.0, text: '熱帯びた デジタルの夜に', subtitle: 'In this feverish digital night' },
+      { id: 11, time: 22.5, text: 'ふたり 溶け合う',       subtitle: 'We melt into one' },
+      { id: 12, time: 24.5, text: 'Feel the neon pulse',    subtitle: 'さあ踊ろう' },
+      { id: 13, time: 27.0, text: '夜明けまで',            subtitle: 'Until the dawn' },
+    ];
+    let currentLyricIndex = -1;
+
+    // Build lyric dots
+    function buildLyricDots() {
+      lyricProgressEl.innerHTML = lyrics.map((_, i) =>
+        `<div class="lyric-dot" data-idx="${i}"></div>`
+      ).join('');
+    }
+    buildLyricDots();
+
+    // ========== NOTE GENERATION (synced to lyrics) ==========
+    function generateNotes() {
+      // Each lyrical phrase gets a pattern of notes
+      const phrasePatterns = [
+        // [offset, [[timeOffset, lane], ...]]
+        [0.0,   [[0,0],[0.3,2],[0.6,1],[1.0,3]]],
+        [1.5,   [[0,1],[0.4,0],[0.8,2],[1.2,3]]],
+        [3.0,   [[0,2],[0.25,0],[0.5,1],[0.75,3],[1.2,0],[1.6,2]]],
+        [5.0,   [[0,3],[0.3,1],[0.7,0],[1.1,2],[1.5,3]]],
+        [7.0,   [[0,0],[0.2,1],[0.4,2],[0.6,3],[0.8,0],[1.0,2],[1.4,1],[1.8,3]]],
+        [9.5,   [[0,1],[0.3,3],[0.6,0],[1.0,2],[1.3,1]]],
+        [11.5,  [[0,2],[0.3,0],[0.7,1],[1.0,3],[1.4,2]]],
+        [13.5,  [[0,3],[0.25,1],[0.5,0],[0.75,2],[1.2,3],[1.6,1]]],
+        [16.0,  [[0,0],[0.4,2],[0.8,1],[1.2,3],[1.6,0]]],
+        [18.0,  [[0,1],[0.3,3],[0.7,0],[1.1,2],[1.5,1]]],
+        [20.0,  [[0,2],[0.2,0],[0.5,3],[0.8,1],[1.1,2],[1.5,0]]],
+        [22.5,  [[0,3],[0.3,1],[0.7,2],[1.0,0],[1.3,3]]],
+        [24.5,  [[0,0],[0.15,1],[0.3,2],[0.45,3],[0.6,0],[0.8,2],[1.0,1],[1.3,3],[1.6,0],[1.9,2]]],
+        [27.0,  [[0,1],[0.3,3],[0.6,0],[1.0,2],[1.3,1],[1.6,3]]],
+      ];
+
+      const notes = [];
+      for (const [offset, pattern] of phrasePatterns) {
+        for (const [t, lane] of pattern) {
+          notes.push({ time: offset + t, lane });
+        }
+      }
+      return notes.sort((a, b) => a.time - b.time);
+    }
+
+    const notes = generateNotes().map((n, i) => ({ ...n, id: i, hit: false, missed: false }));
+    const songLength = 30;
+
+    let width, height, laneWidth, playLeft, playWidth, hitY;
+    let startTime = 0;
+    let score = 0, combo = 0, maxCombo = 0;
+    let finished = false;
+    let judgeTimer = 0;
+    let lastCountdownText = '';
+    let activeKeys = new Map();
+    let particles = [];
+    let laneFlashes = lanes.map(() => 0);
+    let audioCtx = null;
+    let musicStarted = false;
+    let masterGain = null;
+
+    // ========== WEB AUDIO API — PROCEDURAL MUSIC ==========
+    function initAudio() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.45;
+      masterGain.connect(audioCtx.destination);
+    }
+
+    function playKick(time) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(150, time);
+      osc.frequency.exponentialRampToValueAtTime(40, time + 0.08);
+      gain.gain.setValueAtTime(0.7, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(time); osc.stop(time + 0.15);
+      // Noise body
+      const bufSize = audioCtx.sampleRate * 0.05;
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.15));
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buf;
+      const ng = audioCtx.createGain();
+      ng.gain.setValueAtTime(0.2, time);
+      ng.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+      noise.connect(ng);
+      ng.connect(masterGain);
+      noise.start(time); noise.stop(time + 0.05);
+    }
+
+    function playHat(time, isClosed) {
+      const bufSize = audioCtx.sampleRate * (isClosed ? 0.05 : 0.12);
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.08));
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buf;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(isClosed ? 0.12 : 0.08, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + (isClosed ? 0.04 : 0.1));
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = 'highpass';
+      filt.frequency.value = isClosed ? 8000 : 5000;
+      noise.connect(filt);
+      filt.connect(gain);
+      gain.connect(masterGain);
+      noise.start(time); noise.stop(time + (isClosed ? 0.05 : 0.12));
+    }
+
+    function playBass(time, freq, duration) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, time);
+      gain.gain.setValueAtTime(0.18, time);
+      gain.gain.linearRampToValueAtTime(0.12, time + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 400;
+      osc.connect(filt);
+      filt.connect(gain);
+      gain.connect(masterGain);
+      osc.start(time); osc.stop(time + duration);
+    }
+
+    function playMelodyNote(time, freq, duration) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, time);
+      gain.gain.setValueAtTime(0.08, time);
+      gain.gain.linearRampToValueAtTime(0.05, time + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 2000;
+      osc.connect(filt);
+      filt.connect(gain);
+      gain.connect(masterGain);
+      osc.start(time); osc.stop(time + duration);
+    }
+
+    // 128 BPM => beat interval = 60/128 ≈ 0.46875 sec
+    const BPM = 128;
+    const BEAT = 60 / BPM;
+    const MELODY_NOTES = [
+      523.25, 587.33, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33,
+      659.25, 698.46, 783.99, 880.00, 1046.50, 880.00, 783.99, 698.46,
+      587.33, 659.25, 523.25, 587.33, 659.25, 783.99, 659.25, 587.33,
+      523.25, 587.33, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33,
+    ];
+    // Pentatonic bass pattern
+    const BASS_NOTES = [130.81, 146.83, 164.81, 196.00, 220.00, 196.00, 164.81, 146.83];
+
+    let musicSchedulerId = null;
+
+    function scheduleMusic() {
+      const startTime = audioCtx.currentTime;
+      // Schedule 30 seconds of music
+      for (let beat = 0; beat < 64; beat++) {
+        const t = startTime + beat * BEAT;
+        // Kick on every beat
+        playKick(t);
+        // Hat on off-beats
+        playHat(t + BEAT/2, true);
+        // Some open hats
+        if (beat % 8 === 3 || beat % 8 === 7) playHat(t, false);
+        // Bass on every 2 beats
+        if (beat % 2 === 0) {
+          const bassIdx = Math.floor(beat / 2) % BASS_NOTES.length;
+          playBass(t, BASS_NOTES[bassIdx], BEAT * 0.9);
+        }
+        // Melody on every beat
+        if (beat % 2 === 0) {
+          const idx = Math.floor(beat / 2) % MELODY_NOTES.length;
+          playMelodyNote(t, MELODY_NOTES[idx], BEAT * 0.6);
+        }
+      }
+    }
+
+    function startMusic() {
+      if (musicStarted) return;
+      musicStarted = true;
+      initAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      scheduleMusic();
+    }
+
+    function playHitSound(laneIndex) {
+      if (!audioCtx) return;
+      const freqs = [220, 330, 440, 550];
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[laneIndex] || 330, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+      osc.connect(gain);
+      gain.connect(masterGain || audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.08);
+    }
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio||1));
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      width = rect.width;
+      height = rect.height;
+      playWidth = Math.min(width * 0.82, 600);
+      playLeft = (width - playWidth) / 2;
+      laneWidth = playWidth / 4;
+      hitY = height * 0.82;
+    }
+
+    function currentSongTime(now) { return (now - startTime) / 1000 - countdownSeconds; }
+    function mult() {
+      if (combo >= 60) return 2.5;
+      if (combo >= 40) return 2.0;
+      if (combo >= 20) return 1.5;
+      if (combo >= 10) return 1.2;
+      return 1.0;
+    }
+    function updateHud() {
+      scoreEl.textContent = String(score);
+      comboEl.textContent = String(combo);
+      multiplierEl.textContent = `x${mult().toFixed(1)}`;
+    }
+    function showJudge(text, color) {
+      judgeEl.textContent = text;
+      judgeEl.style.color = color;
+      judgeEl.classList.remove('show');
+      void judgeEl.offsetWidth;
+      judgeEl.classList.add('show');
+      judgeTimer = 0.28;
+    }
+    function spawnBurst(laneIndex, quality) {
+      const lane = lanes[laneIndex];
+      const cx = playLeft + laneWidth * (laneIndex + 0.5);
+      laneFlashes[laneIndex] = 1;
+      const amt = quality==='PERFECT' ? 26 : quality==='GREAT' ? 20 : 14;
+      for (let i = 0; i < amt; i++) {
+        const a = (-Math.PI/2) + (Math.random() - 0.5) * Math.PI * 1.15;
+        const s = 120 + Math.random() * 260;
+        particles.push({
+          x: cx + (Math.random() - 0.5) * laneWidth * 0.35,
+          y: hitY + (Math.random() - 0.5) * 8,
+          vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+          life: 0.45 + Math.random() * 0.35,
+          maxLife: 0.45 + Math.random() * 0.35,
+          size: 3 + Math.random() * 5,
+          color: lane.color
+        });
+      }
+    }
+    function hitNote(laneIndex, songTime) {
+      playHitSound(laneIndex);
+      let target = null, targetDelta = Infinity;
+      for (const note of notes) {
+        if (note.lane !== laneIndex || note.hit || note.missed) continue;
+        const d = Math.abs(songTime - note.time);
+        if (d < targetDelta) { target = note; targetDelta = d; }
+      }
+      if (!target || targetDelta > 0.15) {
+        showJudge('MISS', '#ff3b5f'); combo = 0; updateHud(); return;
+      }
+      const result = hitWindows.find(w => targetDelta <= w.limit);
+      target.hit = true;
+      const gained = Math.round(result.points * mult());
+      score += gained; combo += 1;
+      maxCombo = Math.max(maxCombo, combo);
+      showJudge(result.name, result.color);
+      spawnBurst(laneIndex, result.name);
+      updateHud();
+    }
+    function registerMiss(note) {
+      note.missed = true; combo = 0;
+      showJudge('MISS', '#ff3b5f'); updateHud();
+    }
+
+    function roundedRect(x, y, w, h, r) {
+      const R = Math.min(r, w/2, h/2);
+      ctx.beginPath();
+      ctx.moveTo(x+R, y);
+      ctx.arcTo(x+w, y, x+w, y+h, R);
+      ctx.arcTo(x+w, y+h, x, y+h, R);
+      ctx.arcTo(x, y+h, x, y, R);
+      ctx.arcTo(x, y, x+w, y, R);
+      ctx.closePath();
+    }
+
+    function drawBackground(songTime) {
+      ctx.clearRect(0, 0, width, height);
+      const pulse = 0.5 + Math.sin(songTime * Math.PI * 4) * 0.5;
+      const g = ctx.createRadialGradient(width/2, height*0.25, 30, width/2, height*0.28, height*0.75);
+      g.addColorStop(0, `rgba(35,231,255,${0.10 + pulse * 0.04})`);
+      g.addColorStop(0.45, 'rgba(20,22,55,0.34)');
+      g.addColorStop(1, 'rgba(0,0,0,0.04)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    function drawLanes(songTime) {
+      const top = height * 0.08;
+      const bottom = height * 0.94;
+      for (let i = 0; i < 4; i++) {
+        const lane = lanes[i];
+        const x = playLeft + i * laneWidth;
+        const flash = laneFlashes[i];
+        const keyActive = activeKeys.has(lane.key) ? 1 : 0;
+        const alpha = 0.10 + flash * 0.18 + keyActive * 0.12;
+        ctx.fillStyle = `${lane.glow}${alpha})`;
+        ctx.fillRect(x + 4, top, laneWidth - 8, bottom - top);
+        ctx.strokeStyle = `${lane.glow}${0.36 + flash * 0.42})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 4, top, laneWidth - 8, bottom - top);
+        const cx = x + laneWidth / 2;
+        ctx.strokeStyle = `${lane.glow}${0.20 + Math.max(flash, keyActive) * 0.4})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(cx, bottom); ctx.stroke();
+        ctx.font = '900 26px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = lane.color;
+        ctx.shadowColor = lane.color; ctx.shadowBlur = 14 + flash * 26;
+        ctx.fillText(lane.label, cx, hitY + 54);
+        ctx.shadowBlur = 0;
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(playLeft, top, playWidth, bottom - top);
+      ctx.save();
+      ctx.shadowBlur = 24; ctx.shadowColor = '#ffffff';
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(playLeft - 14, hitY);
+      ctx.lineTo(playLeft + playWidth + 14, hitY);
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = `rgba(255,255,255,${0.12 + Math.sin(songTime * Math.PI * 4) * 0.04})`;
+      for (let y = hitY; y > height * 0.08; y -= 76) {
+        ctx.beginPath(); ctx.moveTo(playLeft, y); ctx.lineTo(playLeft + playWidth, y); ctx.stroke();
+      }
+    }
+
+    function drawNotes(songTime) {
+      const spawnY = -70;
+      const noteH = Math.max(22, height * 0.034);
+      const hitStartY = spawnY;
+      const visibleDist = hitY - hitStartY;
+      for (const note of notes) {
+        if (note.hit || note.missed) continue;
+        const untilHit = note.time - songTime;
+        const progress = 1 - untilHit / travelTime;
+        const y = hitStartY + progress * visibleDist;
+        if (y > hitY + 90) { registerMiss(note); continue; }
+        if (progress < -0.08 || y < -110) continue;
+        const lane = lanes[note.lane];
+        const x = playLeft + note.lane * laneWidth + laneWidth * 0.13;
+        const w = laneWidth * 0.74;
+        const h = noteH;
+        ctx.save();
+        ctx.shadowColor = lane.color; ctx.shadowBlur = 18;
+        const grad = ctx.createLinearGradient(x, y, x+w, y+h);
+        grad.addColorStop(0, lane.color);
+        grad.addColorStop(0.55, '#ffffff');
+        grad.addColorStop(1, lane.color);
+        ctx.fillStyle = grad;
+        roundedRect(x, y, w, h, 12); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255,255,255,0.78)'; ctx.lineWidth = 1.5;
+        roundedRect(x, y, w, h, 12); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawParticles(dt) {
+      for (const p of particles) {
+        p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt;
+      }
+      particles = particles.filter(p => p.life > 0);
+      for (const p of particles) {
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawEndCard(songTime) {
+      if (!finished || songTime < songLength + 1.8) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(2,3,10,0.72)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff'; ctx.shadowColor = '#23e7ff'; ctx.shadowBlur = 28;
+      ctx.font = '1000 54px Inter, system-ui, sans-serif';
+      ctx.fillText('TRACK CLEAR', width/2, height * 0.42);
+      ctx.shadowBlur = 0;
+      ctx.font = '800 24px Inter, system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.fillText(`Score ${score}  •  Max Combo ${maxCombo}`, width/2, height * 0.51);
+      ctx.font = '700 16px Inter, system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillText('Refresh to play again', width/2, height * 0.58);
+      ctx.restore();
+    }
+
+    // ========== LYRICS UPDATE ==========
+    function updateLyrics(songTime) {
+      if (songTime < 0) {
+        lyricsLineEl.innerHTML = '';
+        return;
+      }
+      // Find the current lyric index
+      let newIdx = -1;
+      for (let i = lyrics.length - 1; i >= 0; i--) {
+        if (songTime >= lyrics[i].time) { newIdx = i; break; }
+      }
+      if (newIdx === currentLyricIndex && currentLyricIndex >= 0) return;
+      currentLyricIndex = newIdx;
+
+      // Build lyrics HTML
+      if (newIdx < 0) { lyricsLineEl.innerHTML = ''; return; }
+      const current = lyrics[newIdx];
+      const next = lyrics[newIdx + 1];
+
+      let html = '';
+      // Current line (large)
+      html += `<div class="lyric-line l1 active">${current.text}</div>`;
+      // Subtitle/translation
+      if (current.subtitle && current.subtitle !== current.text) {
+        html += `<div class="lyric-line l2 active">${current.subtitle}</div>`;
+      }
+      // Next line (preview, smaller)
+      if (next) {
+        html += `<div class="lyric-line l2 past" style="margin-top:8px;opacity:0.4;">→ ${next.text}</div>`;
+      }
+      lyricsLineEl.innerHTML = html;
+
+      // Update dots
+      const dots = lyricProgressEl.querySelectorAll('.lyric-dot');
+      dots.forEach((dot, i) => {
+        dot.className = 'lyric-dot';
+        if (i < newIdx) dot.classList.add('done');
+        if (i === newIdx) dot.classList.add('current');
+      });
+    }
+
+    let previousNow = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.033, (now - previousNow) / 1000);
+      previousNow = now;
+      const songTime = currentSongTime(now);
+      // Start music when countdown ends
+      if (songTime >= 0 && !musicStarted) startMusic();
+
+      for (let i = 0; i < laneFlashes.length; i++) laneFlashes[i] = Math.max(0, laneFlashes[i] - dt * 4.8);
+      for (const [key, value] of activeKeys) {
+        if (now - value > 115) activeKeys.delete(key);
+      }
+      if (judgeTimer > 0) {
+        judgeTimer -= dt;
+        if (judgeTimer <= 0) judgeEl.classList.remove('show');
+      }
+
+      updateCountdown(songTime);
+      updateLyrics(songTime);
+      drawBackground(songTime);
+      drawLanes(songTime);
+      drawNotes(songTime);
+      drawParticles(dt);
+
+      if (!finished && songTime > songLength + 1.1) finished = true;
+      drawEndCard(songTime);
+
+      requestAnimationFrame(frame);
+    }
+
+    function updateCountdown(songTime) {
+      if (songTime >= 0) { countdownEl.style.opacity = '0'; return; }
+      const remaining = Math.ceil(Math.abs(songTime));
+      const text = remaining > 0 ? String(remaining) : 'GO';
+      if (text !== lastCountdownText) {
+        countdownEl.textContent = text;
+        countdownEl.animate([
+          { opacity:0, transform:'scale(0.75)' },
+          { opacity:1, transform:'scale(1)' },
+          { opacity:0, transform:'scale(1.22)' }
+        ], { duration:760, easing:'cubic-bezier(.2,.7,.2,1)' });
+        lastCountdownText = text;
+      }
+    }
+
+    window.addEventListener('keydown', event => {
+      const key = event.key.toLowerCase();
+      if (!(key in keyToLane) || event.repeat) return;
+      event.preventDefault();
+      activeKeys.set(key, performance.now());
+      hitNote(keyToLane[key], currentSongTime(performance.now()));
+    });
+
+    // ========== TOUCH SUPPORT ==========
+    function getTouchLane(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const yRatio = (clientY - rect.top) / rect.height;
+      const scrollWarn = document.getElementById('scrollWarn');
+      if (scrollWarn) scrollWarn.style.display = 'none';
+      // Only register touches in the bottom 40% of the canvas
+      if (yRatio < 0.55) return -1;
+      const xRatio = (clientX - rect.left) / rect.width;
+      // Map to 4 lanes based on screen position
+      if (xRatio < 0.25) return 0;
+      if (xRatio < 0.50) return 1;
+      if (xRatio < 0.75) return 2;
+      return 3;
+    }
+    canvas.addEventListener('touchstart', e => {
+      e.preventDefault();
+      for (const touch of e.changedTouches) {
+        const lane = getTouchLane(touch.clientX, touch.clientY);
+        if (lane >= 0) {
+          const key = lanes[lane].key;
+          activeKeys.set(key, performance.now());
+          hitNote(lane, currentSongTime(performance.now()));
+        }
+      }
+    }, { passive: false });
+    canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    canvas.addEventListener('click', e => {
+      const lane = getTouchLane(e.clientX, e.clientY);
+      if (lane >= 0) {
+        const key = lanes[lane].key;
+        activeKeys.set(key, performance.now());
+        hitNote(lane, currentSongTime(performance.now()));
+      }
+    });
+
+    window.addEventListener('resize', resize);
+    resize();
+    updateHud();
+
+    // Init audio context on first user interaction (browser policy)
+    function tryInitAudio() {
+      if (!audioCtx) initAudio();
+    }
+    document.addEventListener('click', tryInitAudio, { once: true });
+    document.addEventListener('touchstart', tryInitAudio, { once: true });
+    window.addEventListener('keydown', tryInitAudio, { once: true });
+
+    setTimeout(() => overlayEl.classList.add('fade'), 1700);
+    setTimeout(() => overlayEl.remove(), 2800);
+
+    startTime = performance.now();
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
